@@ -2,6 +2,8 @@ package ru.vectorstudio.pro
 
 import android.content.Context
 import android.graphics.Paint as AndroidPaint
+import android.graphics.RectF as AndroidRectF
+import com.caverock.androidsvg.SVG
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -57,7 +59,8 @@ private data class VectorObject(
     val fill: Int = 0x00000000,
     val strokeWidth: Float = 5f,
     val text: String = "Текст",
-    val pathData: String = ""
+    val pathData: String = "",
+    val svgDocument: SVG? = null
 )
 
 private val palette = listOf(
@@ -287,6 +290,12 @@ private fun VectorStudioApp() {
                             val top = (size.height - 177f * scale) / 2f
                             drawPath(parseLogoPath(obj.pathData, scale, left, top), fillColor)
                         }
+                        "svgdoc" -> {
+                            val native = drawContext.canvas.nativeCanvas
+                            val saveCount = native.save()
+                            obj.svgDocument?.renderToCanvas(native, AndroidRectF(18f, 18f, size.width - 18f, size.height - 18f))
+                            native.restoreToCount(saveCount)
+                        }
                         "text" -> {
                             drawContext.canvas.nativeCanvas.drawText(
                                 obj.text, obj.x, obj.y + 32f,
@@ -402,45 +411,24 @@ private fun writeSvg(context: Context, uri: Uri, objects: List<VectorObject>) {
 private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
     val xml = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
         ?: error("Не удалось прочитать файл")
-    val result = mutableListOf<VectorObject>()
-    fun attr(tag: String, name: String, default: String = "0"): Float =
-        Regex("$name\\s*=\\s*[\"']([^\\\"']+)[\\\"']").find(tag)?.groupValues?.get(1)?.toFloatOrNull() ?: default.toFloat()
-    fun color(tag: String, name: String, default: Int): Int {
-        val value = Regex("$name\\s*=\\s*[\"']([^\\\"']+)[\\\"']").find(tag)?.groupValues?.get(1) ?: return default
-        if (value == "none") return 0
-        return runCatching { android.graphics.Color.parseColor(value) }.getOrDefault(default)
-    }
-    Regex("<path\\b[^>]*>").findAll(xml).forEach { match ->
-        val tag = match.value
-        val d = Regex("d\\s*=\\s*[\"']([^\\\"']+)[\\\"']").find(tag)?.groupValues?.get(1) ?: return@forEach
-        val fill = color(tag, "fill", 0xFF20242B.toInt())
-        result.add(VectorObject(System.nanoTime() + result.size, "svgpath", 0f, 0f, 616f, 177f,
-            stroke = 0x00000000, fill = fill, strokeWidth = 0f, pathData = d))
-    }
-    Regex("<(rect|ellipse|circle|line)\\b[^>]*/?>").findAll(xml).forEach { match ->
-        val tag = match.value
-        val type = match.groupValues[1]
-        val id = System.nanoTime() + result.size
-        val stroke = color(tag, "stroke", 0xFF20242B.toInt())
-        val fill = color(tag, "fill", 0x00000000)
-        val sw = attr(tag, "stroke-width", "5")
-        val obj = when (type) {
-            "rect" -> VectorObject(id, "rect", attr(tag, "x"), attr(tag, "y"), attr(tag, "width"), attr(tag, "height"), stroke = stroke, fill = fill, strokeWidth = sw)
-            "ellipse" -> {
-                val rx = attr(tag, "rx"); val ry = attr(tag, "ry")
-                VectorObject(id, "ellipse", attr(tag, "cx") - rx, attr(tag, "cy") - ry, rx * 2, ry * 2, stroke = stroke, fill = fill, strokeWidth = sw)
-            }
-            "circle" -> {
-                val r = attr(tag, "r")
-                VectorObject(id, "ellipse", attr(tag, "cx") - r, attr(tag, "cy") - r, r * 2, r * 2, stroke = stroke, fill = fill, strokeWidth = sw)
-            }
-            else -> VectorObject(id, "line", attr(tag, "x1"), attr(tag, "y1"), attr(tag, "x2") - attr(tag, "x1"), attr(tag, "y2") - attr(tag, "y1"), stroke = stroke, strokeWidth = sw)
-        }
-        result.add(obj)
-    }
-    return result
+    require(xml.contains("<svg", ignoreCase = true)) { "Файл не похож на SVG" }
+    val document = SVG.getFromString(xml)
+    return listOf(
+        VectorObject(
+            id = System.nanoTime(),
+            type = "svgdoc",
+            x = 18f,
+            y = 18f,
+            w = 0f,
+            h = 0f,
+            stroke = 0x00000000,
+            fill = 0x00000000,
+            strokeWidth = 0f,
+            pathData = xml,
+            svgDocument = document
+        )
+    )
 }
-
 
 private fun parseLogoPath(data: String, scale: Float, left: Float, top: Float): Path {
     val tokens = Regex("""[A-Za-z]|[-+]?(?:\d*\.?)\d+(?:[eE][-+]?\d+)?""").findAll(data).map { it.value }.toList()
