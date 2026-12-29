@@ -443,7 +443,7 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
 
 
 private fun parseLogoPath(data: String, scale: Float, left: Float, top: Float): Path {
-    val tokens = Regex("[A-Za-z]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?").findAll(data).map { it.value }.toList()
+    val tokens = Regex("""[A-Za-z]|[-+]?(?:\d*\.?)\d+(?:[eE][-+]?\d+)?""").findAll(data).map { it.value }.toList()
     val path = Path().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
     var i = 0
     var command = ' '
