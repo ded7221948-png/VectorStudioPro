@@ -412,7 +412,7 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
     }
     Regex("<path\\b[^>]*>").findAll(xml).forEach { match ->
         val tag = match.value
-        val d = Regex("d\\s*=\\s*[\\"']([^\\"']+)[\\"']").find(tag)?.groupValues?.get(1) ?: return@forEach
+        val d = Regex("d\\s*=\\s*[\"']([^\\\"']+)[\\\"']").find(tag)?.groupValues?.get(1) ?: return@forEach
         val fill = color(tag, "fill", 0xFF20242B.toInt())
         result.add(VectorObject(System.nanoTime() + result.size, "svgpath", 0f, 0f, 616f, 177f,
             stroke = 0x00000000, fill = fill, strokeWidth = 0f, pathData = d))
