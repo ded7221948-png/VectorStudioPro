@@ -56,7 +56,8 @@ private data class VectorObject(
     val stroke: Int = 0xFF20242B.toInt(),
     val fill: Int = 0x00000000,
     val strokeWidth: Float = 5f,
-    val text: String = "Текст"
+    val text: String = "Текст",
+    val pathData: String = ""
 )
 
 private val palette = listOf(
@@ -280,6 +281,12 @@ private fun VectorStudioApp() {
                             }
                             drawPath(path, strokeColor, style = Stroke(obj.strokeWidth, cap = StrokeCap.Round))
                         }
+                        "svgpath" -> {
+                            val scale = min((size.width - 80f) / 616f, (size.height - 80f) / 177f)
+                            val left = (size.width - 616f * scale) / 2f
+                            val top = (size.height - 177f * scale) / 2f
+                            drawPath(parseLogoPath(obj.pathData, scale, left, top), fillColor)
+                        }
                         "text" -> {
                             drawContext.canvas.nativeCanvas.drawText(
                                 obj.text, obj.x, obj.y + 32f,
@@ -403,6 +410,13 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
         if (value == "none") return 0
         return runCatching { android.graphics.Color.parseColor(value) }.getOrDefault(default)
     }
+    Regex("<path\b[^>]*>").findAll(xml).forEach { match ->
+        val tag = match.value
+        val d = Regex("d\s*=\s*['""]([^'""]+)['""]").find(tag)?.groupValues?.get(1) ?: return@forEach
+        val fill = color(tag, "fill", 0xFF20242B.toInt())
+        result.add(VectorObject(System.nanoTime() + result.size, "svgpath", 0f, 0f, 616f, 177f,
+            stroke = 0x00000000, fill = fill, strokeWidth = 0f, pathData = d))
+    }
     Regex("<(rect|ellipse|circle|line)\\b[^>]*/?>").findAll(xml).forEach { match ->
         val tag = match.value
         val type = match.groupValues[1]
@@ -425,6 +439,54 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
         result.add(obj)
     }
     return result
+}
+
+
+private fun parseLogoPath(data: String, scale: Float, left: Float, top: Float): Path {
+    val tokens = Regex("[A-Za-z]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?").findAll(data).map { it.value }.toList()
+    val path = Path()
+    var i = 0
+    var command = ' '
+    var x = 0f
+    var y = 0f
+    while (i < tokens.size) {
+        if (tokens[i].length == 1 && tokens[i][0].isLetter()) {
+            command = tokens[i++][0]
+            if (command == 'Z' || command == 'z') { path.close(); continue }
+        }
+        when (command) {
+            'M', 'm' -> {
+                if (i + 1 >= tokens.size) break
+                val a = tokens[i++].toFloat(); val b = tokens[i++].toFloat()
+                x = if (command == 'm') x + a else a
+                y = if (command == 'm') y + b else b
+                path.moveTo(left + x * scale, top + y * scale)
+                command = if (command == 'm') 'l' else 'L'
+            }
+            'C', 'c' -> {
+                if (i + 5 >= tokens.size) break
+                val v = FloatArray(6) { tokens[i++].toFloat() }
+                val relative = command == 'c'
+                val x1 = if (relative) x + v[0] else v[0]
+                val y1 = if (relative) y + v[1] else v[1]
+                val x2 = if (relative) x + v[2] else v[2]
+                val y2 = if (relative) y + v[3] else v[3]
+                val nx = if (relative) x + v[4] else v[4]
+                val ny = if (relative) y + v[5] else v[5]
+                path.cubicTo(left + x1 * scale, top + y1 * scale, left + x2 * scale, top + y2 * scale, left + nx * scale, top + ny * scale)
+                x = nx; y = ny
+            }
+            'L', 'l' -> {
+                if (i + 1 >= tokens.size) break
+                val a = tokens[i++].toFloat(); val b = tokens[i++].toFloat()
+                x = if (command == 'l') x + a else a
+                y = if (command == 'l') y + b else b
+                path.lineTo(left + x * scale, top + y * scale)
+            }
+            else -> break
+        }
+    }
+    return path
 }
 
 private fun escapeXml(value: String): String = value
