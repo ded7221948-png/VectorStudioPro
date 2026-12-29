@@ -410,9 +410,9 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
         if (value == "none") return 0
         return runCatching { android.graphics.Color.parseColor(value) }.getOrDefault(default)
     }
-    Regex("<path\b[^>]*>").findAll(xml).forEach { match ->
+    Regex("<path\\b[^>]*>").findAll(xml).forEach { match ->
         val tag = match.value
-        val d = Regex("d\s*=\s*['""]([^'""]+)['""]").find(tag)?.groupValues?.get(1) ?: return@forEach
+        val d = Regex("d\\s*=\\s*[\\"']([^\\"']+)[\\"']").find(tag)?.groupValues?.get(1) ?: return@forEach
         val fill = color(tag, "fill", 0xFF20242B.toInt())
         result.add(VectorObject(System.nanoTime() + result.size, "svgpath", 0f, 0f, 616f, 177f,
             stroke = 0x00000000, fill = fill, strokeWidth = 0f, pathData = d))
@@ -444,7 +444,7 @@ private fun readSvg(context: Context, uri: Uri): List<VectorObject> {
 
 private fun parseLogoPath(data: String, scale: Float, left: Float, top: Float): Path {
     val tokens = Regex("[A-Za-z]|[-+]?(?:\d*\.)?\d+(?:[eE][-+]?\d+)?").findAll(data).map { it.value }.toList()
-    val path = Path()
+    val path = Path().apply { fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd }
     var i = 0
     var command = ' '
     var x = 0f
